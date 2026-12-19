@@ -416,6 +416,7 @@ class ArticleSearcher:
 | `ARTICLES_BATCH_SIZE` / `ARTICLES_MAX_BATCH_BYTES` | 50 / 8388608 | |
 | `ARTICLES_WRITE_MODE` | `auto` | `upsert` / `replace` / `auto` |
 | `ARTICLES_RRF_K`, `ARTICLES_W_TEXT`, `ARTICLES_W_IMAGE` | 60 / 1.0 / 0.5 | 検索統合 |
+| `ARTICLES_W_PLACE` | 2.0 | `place` 指定時、その地域（`ancestors` で配下すべて）に限定したテキスト検索の重み |
 | `QWEN_DEVICE` | `auto` | mps → cuda → cpu |
 | `IMAGES_WORKDIR`, `IMAGES_DUMP_DATE`, `SIGLIP_*` | 画像パイプラインの既定 | 入力の場所と検索時の SigLIP2 設定を共有 |
 

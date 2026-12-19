@@ -54,11 +54,19 @@ export function buildContext(search: SearchResult): { context: string; citations
   return { context: parts.join("\n\n---\n\n"), citations };
 }
 
+/** What the rewrite step gives the search: an English query and the place it is about. */
+export interface SearchRewrite {
+  query: string;
+  /** English Wikivoyage title of the place the question is about, or null when it names none. */
+  place: string | null;
+}
+
 /**
- * Prompt that turns the user's message into a standalone English search query. The model decides whether
- * the message follows up on the conversation ("hotels there?") and resolves it if so, and it translates
- * non-English messages, since the BM25 index and the SigLIP2 text search match English best. The answer
- * itself still uses the original question.
+ * Prompt that turns the user's message into a standalone English search query plus the place it is about,
+ * as JSON. The model decides whether the message follows up on the conversation ("hotels there?") and
+ * resolves it if so, and it translates non-English messages, since the BM25 index and the SigLIP2 text
+ * search match English best. The place makes the search rank that place's articles first. The answer itself
+ * still uses the original question.
  */
 export function condenseMessages(history: ChatTurn[], question: string): { role: "system" | "user"; content: string }[] {
   const convo = history
@@ -69,23 +77,32 @@ export function condenseMessages(history: ChatTurn[], question: string): { role:
     {
       role: "system",
       content:
-        "Rewrite the user's last message as one standalone English search query for a travel guide. " +
+        'Return a JSON object {"query": string, "place": string} for searching a travel guide.\n' +
+        "query: the user's last message as one standalone English search query that makes sense on its own, " +
+        "so it names the destination whenever there is one. " +
         "Use the conversation only if the last message depends on it (pronouns, 'there', 'what about…', " +
         "a missing place or topic); if the last message is a new, self-contained question, ignore the conversation " +
         "and keep its meaning unchanged. If the message is not in English, translate it. " +
-        "Write place names the way the English Wikivoyage does (e.g. 清水寺 → Kiyomizu-dera, 道頓堀 → Dotonbori). " +
-        "Output only the query.",
+        "Write place names the way the English Wikivoyage does (e.g. 清水寺 → Kiyomizu-dera, 道頓堀 → Dotonbori).\n" +
+        "place: the destination the question is about (a city, region or country, resolved from the conversation " +
+        'for follow-ups), written exactly as its English Wikivoyage article title, e.g. "Kyoto", "Okinawa", ' +
+        '"Hokkaido", "Sapporo". For a sight or district, give the city it is in (Kiyomizu-dera → "Kyoto"). ' +
+        'Use "" when the question names no destination.',
     },
     { role: "user", content: `${convo ? `Conversation:\n${convo}\n\n` : ""}Last message: ${question}` },
   ];
 }
 
-// Hiragana, katakana (full and half width) and CJK ideographs.
-const JAPANESE_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
-
-/** Questions with Japanese text are rewritten into English before search (see condenseMessages). */
-export function hasJapanese(question: string): boolean {
-  return JAPANESE_RE.test(question);
+/** Read the rewrite step's JSON; anything unusable falls back to the original question and no place. */
+export function parseRewrite(content: string | null | undefined, question: string): SearchRewrite {
+  try {
+    const v = JSON.parse(content ?? "") as { query?: unknown; place?: unknown };
+    const query = typeof v.query === "string" && v.query.trim() ? v.query.trim() : question;
+    const place = typeof v.place === "string" && v.place.trim() ? v.place.trim().slice(0, 200) : null;
+    return { query, place };
+  } catch {
+    return { query: question, place: null };
+  }
 }
 
 /**

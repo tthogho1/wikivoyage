@@ -154,8 +154,12 @@ class BuildClient:
         return MilvusClient.prepare_index_params()
 
     def describe_collection(self, name):
-        return {"fields": [{"name": n, "type": k, "params": {"max_length": m}} for n, k, m in bm25.FIELDS],
-                "functions": [{"type": "BM25"}]}
+        def field(n, k, m):
+            if k == "ARRAY_VARCHAR":
+                return {"name": n, "type": "ARRAY", "element_type": "VARCHAR",
+                        "params": {"max_length": m, "max_capacity": bm25.ANCESTORS_CAPACITY}}
+            return {"name": n, "type": k, "params": {"max_length": m}}
+        return {"fields": [field(*f) for f in bm25.FIELDS], "functions": [{"type": "BM25"}]}
 
     def delete(self, **kw):
         self.deleted.append(kw["filter"])

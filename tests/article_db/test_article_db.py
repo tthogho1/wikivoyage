@@ -224,6 +224,8 @@ class FakeClient:
 
         def field(f):
             d = {"name": f.name, "type": f.dtype, "params": dict(f.params), "is_primary": f.is_primary}
+            if getattr(f, "element_type", None) is not None:
+                d["element_type"] = f.element_type
             return d
         fields = [field(f) for f in self.schema.fields]
         for s in self.schema.struct_fields:

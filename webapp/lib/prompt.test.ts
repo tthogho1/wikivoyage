@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TOOLS_REMINDER, buildContext, chunkBody, condenseMessages, hasJapanese, userPrompt } from "./prompt";
+import { TOOLS_REMINDER, buildContext, chunkBody, condenseMessages, parseRewrite, userPrompt } from "./prompt";
 import type { SearchResult } from "./types";
 
 const search: SearchResult = {
@@ -69,13 +69,18 @@ describe("prompts", () => {
     expect(msgs[1].content).toBe("Last message: 京都でおすすめの寺");
   });
 
-  it("detects Japanese questions", () => {
-    expect(hasJapanese("京都でおすすめの寺")).toBe(true);
-    expect(hasJapanese("ラーメン")).toBe(true);
-    expect(hasJapanese("ｶﾌｪ")).toBe(true);
-    expect(hasJapanese("Shibuya 周辺のカフェ")).toBe(true);
-    expect(hasJapanese("What can I eat in Kyoto?")).toBe(false);
-    expect(hasJapanese("Café in São Paulo")).toBe(false);
+  it("condense asks for JSON with a query and a place", () => {
+    const sys = condenseMessages([], "x")[0].content;
+    expect(sys).toContain('"query"');
+    expect(sys).toContain('"place"');
+  });
+
+  it("parseRewrite reads query and place, and falls back on bad output", () => {
+    expect(parseRewrite('{"query":"Cheap ramen in Kyoto","place":"Kyoto"}', "q")).toEqual({ query: "Cheap ramen in Kyoto", place: "Kyoto" });
+    expect(parseRewrite('{"query":"Best beaches in Asia","place":""}', "q")).toEqual({ query: "Best beaches in Asia", place: null });
+    expect(parseRewrite('{"query":"  ","place":3}', "q")).toEqual({ query: "q", place: null });
+    expect(parseRewrite("Cheap ramen in Kyoto", "q")).toEqual({ query: "q", place: null });
+    expect(parseRewrite(null, "q")).toEqual({ query: "q", place: null });
   });
 
   it("userPrompt asks about the photo when there is no question", () => {

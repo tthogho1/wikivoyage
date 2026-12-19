@@ -10,6 +10,8 @@ export class RetrievalError extends Error {
 /** POST /search on the Python retrieval API (article_db.api). */
 export async function searchArticles(opts: {
   text: string | null;
+  /** Wikivoyage title of the place the question is about: its articles are ranked first. */
+  place?: string | null;
   image: Blob | null;
   imageName?: string;
   topK?: number;
@@ -18,6 +20,7 @@ export async function searchArticles(opts: {
 }): Promise<SearchResult> {
   const form = new FormData();
   if (opts.text) form.set("text", opts.text);
+  if (opts.place) form.set("place", opts.place);
   if (opts.image) form.set("image", opts.image, opts.imageName ?? "query.jpg");
   form.set("top_k", String(opts.topK ?? 5));
   form.set("mode", opts.mode ?? "both");

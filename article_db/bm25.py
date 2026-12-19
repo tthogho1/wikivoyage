@@ -9,6 +9,8 @@ texts of ``wikivoyage_articles`` are mirrored into a flat collection, one row pe
     text (english analyzer) ──BM25 Function──▶ sparse (SPARSE_INVERTED_INDEX, metric BM25)
     content_hash                           → the article version the offsets belong to; the searcher
                                              drops keyword hits whose hash differs from the article row
+    title, page_type, is_part_of, ancestors → the article's filter fields, so filtered and place-limited
+                                             searches select the same articles on both sides
 
 Zilliz computes the sparse vectors server-side; nothing is embedded locally.
 
@@ -36,7 +38,9 @@ STATE_DIR = "bm25_state"
 ID_STRIDE = 1024
 ANALYZER = {"type": "english"}  # standard tokenizer + lowercase + English stemmer + stop words
 
-# (name, kind, max_length)
+ANCESTORS_CAPACITY = 16
+
+# (name, kind, max_length); ARRAY_VARCHAR holds up to ANCESTORS_CAPACITY strings of max_length bytes
 FIELDS: tuple[tuple[str, str, int], ...] = (
     ("id", "INT64", 0),
     ("page_id", "INT64", 0),
@@ -45,19 +49,21 @@ FIELDS: tuple[tuple[str, str, int], ...] = (
     ("title", "VARCHAR", 512),
     ("page_type", "VARCHAR", 32),
     ("is_part_of", "VARCHAR", 512),
+    ("ancestors", "ARRAY_VARCHAR", 512),
     ("top_section", "VARCHAR", 256),
     ("content_hash", "VARCHAR", 64),
     ("text", "VARCHAR", 8192),
     ("sparse", "SPARSE_FLOAT_VECTOR", 0),
 )
-SCALAR_INDEXED = ("page_id", "page_type", "is_part_of", "title", "top_section")
-ARTICLE_COLUMNS = ["page_id", "content_hash", "title", "page_type", "is_part_of"]
+SCALAR_INDEXED = ("page_id", "page_type", "is_part_of", "ancestors", "title", "top_section")
+ARTICLE_COLUMNS = ["page_id", "content_hash", "title", "page_type", "is_part_of", "ancestors"]
 CHUNK_COLUMNS = ["chunk_index", "top_section", "text"]
 
 
 def chunk_rows(article: dict) -> list[dict]:
     """One BM25 row per element of ``article["chunks"]``, in array order (offset = position)."""
     pid = int(article["page_id"])
+    ancestors = [truncate_utf8(a, 512) for a in (article.get("ancestors") or [])[:ANCESTORS_CAPACITY] if a]
     out = []
     for off, c in enumerate(article.get("chunks") or []):
         out.append({
@@ -68,6 +74,7 @@ def chunk_rows(article: dict) -> list[dict]:
             "title": truncate_utf8(article.get("title") or "", 512),
             "page_type": truncate_utf8(article.get("page_type") or "", 32),
             "is_part_of": truncate_utf8(article.get("is_part_of") or "", 512),
+            "ancestors": ancestors,
             "top_section": truncate_utf8(c.get("top_section") or "", 256),
             "content_hash": article.get("content_hash") or "",
             "text": truncate_utf8(c.get("text") or "", 8192),
@@ -88,6 +95,10 @@ class Bm25Collection:
             kw: dict[str, Any] = {}
             if name == "id":
                 kw["is_primary"] = True
+            if kind == "ARRAY_VARCHAR":
+                schema.add_field(name, DataType.ARRAY, element_type=DataType.VARCHAR,
+                                 max_capacity=ANCESTORS_CAPACITY, max_length=max_len)
+                continue
             if kind == "VARCHAR":
                 kw["max_length"] = max_len
             if name == "text":
@@ -124,6 +135,9 @@ class Bm25Collection:
             got = actual.get(name)
             if got is None:
                 errors.append(f"missing field {name}")
+            elif kind == "ARRAY_VARCHAR":
+                if _type_name(got.get("type")) != "ARRAY" or _type_name(got.get("element_type")) != "VARCHAR":
+                    errors.append(f"{name}: type is not ARRAY<VARCHAR>")
             elif _type_name(got.get("type")) != kind:
                 errors.append(f"{name}: type {_type_name(got.get('type'))} != {kind}")
             elif kind == "VARCHAR" and int((got.get("params") or {}).get("max_length", 0)) < max_len:

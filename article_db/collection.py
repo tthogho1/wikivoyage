@@ -12,7 +12,7 @@ from .schema import CHUNK, IMAGE, IMAGE_DIM, STRUCTS, TEXT_DIM, TOP
 logger = logging.getLogger("wikivoyage.articles.collection")
 
 HNSW = {"M": 16, "efConstruction": 200}
-SCALAR_INDEXED = ("page_type", "title", "is_part_of", "snapshot_id")
+SCALAR_INDEXED = ("page_type", "title", "is_part_of", "ancestors", "snapshot_id")
 STRUCT_SCALAR_INDEXED = ("chunks[top_section]", "chunks[heading]")
 
 
@@ -30,6 +30,10 @@ class ArticleCollection:
         from pymilvus import DataType
 
         kw: dict[str, Any] = dict(extra)
+        if f.kind == "ARRAY_VARCHAR":
+            target.add_field(f.name, DataType.ARRAY, element_type=DataType.VARCHAR,
+                             max_capacity=f.max_capacity, max_length=f.max_length, **kw)
+            return
         if f.kind == "VARCHAR":
             kw["max_length"] = f.max_length
         if f.kind == "FLOAT_VECTOR":
@@ -83,10 +87,18 @@ class ArticleCollection:
                 errors.append(f"missing field {where}{f.name}")
                 return
             tname = _type_name(got.get("type"))
+            params = got.get("params") or {}
+            if f.kind == "ARRAY_VARCHAR":
+                elem = _type_name(got.get("element_type"))
+                if tname != "ARRAY" or elem != "VARCHAR":
+                    errors.append(f"{where}{f.name}: type {tname}<{elem}> != ARRAY<VARCHAR>")
+                elif int(params.get("max_capacity", 0)) < f.max_capacity or int(params.get("max_length", 0)) < f.max_length:
+                    errors.append(f"{where}{f.name}: max_capacity/max_length {params.get('max_capacity')}/"
+                                  f"{params.get('max_length')} < {f.max_capacity}/{f.max_length}")
+                return
             if tname != f.kind:
                 errors.append(f"{where}{f.name}: type {tname} != {f.kind}")
                 return
-            params = got.get("params") or {}
             if f.kind == "FLOAT_VECTOR" and int(params.get("dim", 0)) != dim:
                 errors.append(f"{where}{f.name}: dim {params.get('dim')} != {dim}")
             if f.kind == "VARCHAR" and int(params.get("max_length", 0)) < f.max_length:

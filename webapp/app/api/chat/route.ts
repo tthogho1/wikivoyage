@@ -5,7 +5,7 @@ import { z } from "zod";
 import { env } from "@/lib/env";
 import { mcpRegistry, type Toolset } from "@/lib/mcp/registry";
 import { encodeEvent } from "@/lib/ndjson";
-import { SYSTEM_PROMPT, RECENT_TURNS, TOOLS_PROMPT, buildContext, condenseMessages, hasJapanese, userPrompt } from "@/lib/prompt";
+import { SYSTEM_PROMPT, RECENT_TURNS, TOOLS_PROMPT, buildContext, condenseMessages, parseRewrite, userPrompt } from "@/lib/prompt";
 import { RetrievalError, searchArticles } from "@/lib/retrieval";
 import type { ChatEvent } from "@/lib/types";
 
@@ -70,25 +70,34 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (ev: ChatEvent) => controller.enqueue(encodeEvent(ev));
       try {
-        // 1. Before embedding, the LLM turns the question into a standalone English query: with any chat
-        //    history it decides itself whether the question follows up on it (no keyword heuristic), and
-        //    Japanese questions are translated even on the first turn. Only a first-turn question without
-        //    Japanese skips the extra call. Chat memory for the answer is separate and always kept.
+        // 1. Before embedding, the LLM turns the question into a standalone English query and names the
+        //    place it is about: with chat history it decides itself whether the question follows up on it,
+        //    and non-English questions are translated. The place makes the search rank that place's articles
+        //    first. Chat memory for the answer is separate and always kept.
         let searchQuery = question;
-        if (question && (history.length > 0 || hasJapanese(question))) {
+        let place: string | null = null;
+        if (question) {
           const r = await openai.chat.completions.create({
             model: MODEL,
             messages: condenseMessages(history, question),
             temperature: 0,
-            max_completion_tokens: 60,
+            max_completion_tokens: 100,
+            response_format: { type: "json_object" },
           });
-          searchQuery = r.choices[0]?.message?.content?.trim() || question;
+          ({ query: searchQuery, place } = parseRewrite(r.choices[0]?.message?.content, question));
         }
 
         // 2. Retrieval: Qwen3 / SigLIP2 run in the Python API.
-        const search = await searchArticles({ text: searchQuery, image, imageName: image?.name, mode, signal: req.signal });
+        const search = await searchArticles({ text: searchQuery, place, image, imageName: image?.name, mode, signal: req.signal });
         const { context, citations } = buildContext(search);
         send({ type: "sources", searchQuery, search, citations });
+
+        // Images only: the gallery is the answer. The search brings back no article text to answer from,
+        // so skip the LLM answer (and its MCP tools).
+        if (mode === "image") {
+          send({ type: "done" });
+          return;
+        }
 
         // MCP tools from mcp.json (none configured → plain answer, as before). A broken config or server
         // must never break the Wikivoyage answer, so failures here only drop the tools.

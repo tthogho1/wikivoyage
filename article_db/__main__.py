@@ -93,6 +93,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--page-type")
     s.add_argument("--is-part-of")
     s.add_argument("--title")
+    s.add_argument("--place", help='rank this place and the places inside it first, e.g. "Kyoto" (a Wikivoyage title)')
     s.add_argument("--heading", help="top-level section of the chunk, e.g. Sleep (text search only)")
     s.add_argument("--no-bm25", action="store_true", help="dense-only text search (compare with hybrid)")
     s.add_argument("--json", action="store_true")
@@ -122,11 +123,12 @@ def _search(cfg: ArticlesConfig, a: argparse.Namespace) -> int:
         raise StageError(str(e), 1) from e
     res = searcher.search(a.text, img, top_k=a.top_k, mode=a.mode,
                           filters=SearchFilters(a.page_type, a.is_part_of, a.title, a.heading),
-                          keyword=not a.no_bm25)
+                          keyword=not a.no_bm25, place=a.place)
     if a.json:
         print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
         return 0
-    print(f"mode={res.mode} ranking={res.ranking} encoders={','.join(res.encoders)}")
+    print(f"mode={res.mode} ranking={res.ranking} encoders={','.join(res.encoders)}"
+          + (f" place={res.place!r} ({res.place_articles} articles)" if res.place else ""))
     for i, art in enumerate(res.articles, 1):
         print(f"\n{i}. [{art.score:.4f}] {art.title} ({art.page_type}, {art.is_part_of})  {art.url}")
         for c in art.chunks:

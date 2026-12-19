@@ -113,6 +113,9 @@ Text search is **hybrid**: Qwen3 finds passages by meaning, and BM25 (Zilliz ful
 StructArray sub-fields can't carry an analyzer, so the chunk texts are mirrored there, one row per chunk,
 keyed by the same `(page_id, offset)` as `chunks[]`. Results are merged per article with weighted reciprocal
 rank fusion (RRF): `ARTICLES_W_TEXT`=1.0, `ARTICLES_W_BM25`=1.0, `ARTICLES_W_IMAGE`=0.5, `ARTICLES_RRF_K`=60.
+With `place` (e.g. "Kyoto"), the text search also runs limited to that place and everything inside it
+(`title == place || array_contains(ancestors, place)`), weighted `ARTICLES_W_PLACE`=2.0, and the photo
+gallery is limited to the place. `ancestors` is `is_part_of` followed up the hierarchy (`article_db/places.py`).
 An article's passages are picked by the same RRF over its dense and BM25 hits. `--no-bm25` (CLI),
 `keyword=false` (API) or `ARTICLES_BM25=false` turns the keyword half off. BM25 hits from an article whose
 `content_hash` no longer matches `wikivoyage_articles` are ignored, so re-run `bm25` after each `upsert`.

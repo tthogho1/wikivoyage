@@ -1,7 +1,7 @@
 import type { ArticleHit, Citation, GalleryImage, SearchResult } from "@/lib/types";
 
 /** The API's gallery (best image hits, any article); older APIs: the images of the top articles. */
-function galleryOf(search: SearchResult): GalleryImage[] {
+export function galleryOf(search: SearchResult): GalleryImage[] {
   if (search.images) return search.images;
   return search.articles.flatMap((a) => a.images.map((m) => ({ ...m, page_id: a.page_id, title: a.title, url: a.url })));
 }

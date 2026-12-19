@@ -43,7 +43,14 @@ export interface ArticleHit {
 }
 
 export interface SearchResult {
-  query: { mode: string; encoders: string[]; ranking?: "fused" | "photo" };
+  query: {
+    mode: string;
+    encoders: string[];
+    ranking?: "fused" | "photo";
+    /** Place the search was asked to rank first, and how many of its articles matched (0 = no effect). */
+    place?: string | null;
+    place_articles?: number;
+  };
   articles: ArticleHit[];
   /** Best image matches straight from the image search, independent of the article ranking. */
   images?: GalleryImage[];

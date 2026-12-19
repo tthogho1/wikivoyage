@@ -19,7 +19,7 @@ import pyarrow.parquet as pq
 
 from image_embedding.storage import Store, open_store
 
-from . import sources
+from . import places, sources
 from .config import ArticlesConfig, StageError
 from .schema import IMAGE_DIM, TEXT_DIM, clean_row, element_bytes, row_bytes, snapshot_schema
 
@@ -93,6 +93,7 @@ def build_article(page: dict, chunks: sources.PageChunks, images: list[dict], *,
         "page_type": page.get("page_type"),
         "status": page.get("status"),
         "is_part_of": page.get("is_part_of"),
+        "ancestors": page.get("ancestors") or [],
         "revision_id": page.get("revision_id"),
         "last_updated": _unix(page.get("timestamp")),
         "article_embedding": article_vec,
@@ -196,6 +197,7 @@ def run(cfg: ArticlesConfig, *, run_id: str, store: Optional[Store] = None, limi
     pages_source = cfg.resolved_pages_source()
     pages = sources.load_pages(sources.list_parquet(pages_source, os.path.join(cache, "pages")), with_sections=verify)
     logger.info("pages: %d from %s; chunk parts: %d from %s", len(pages), pages_source, len(chunk_paths), cfg.chunks_source)
+    parents = places.parent_map(pages.values())
 
     if images is None and not cfg.no_images:
         images = sources.load_images(cfg)
@@ -238,6 +240,7 @@ def run(cfg: ArticlesConfig, *, run_id: str, store: Optional[Store] = None, limi
             if any(exp.get(cid) != text for cid, text in got.items()) or not set(exp) >= set(got):
                 mismatches.append({"page_id": pcs.page_id, "reason": "chunk_id/chunk_text differ from embed_chunks rules",
                                    "unexpected": sorted(set(got) - set(exp))[:5]})
+        page = {**page, "ancestors": places.ancestors(page.get("title"), page.get("is_part_of"), parents)}
         if not pcs.rows:
             stats["skipped_no_chunks"] += 1
             skipped.append({"page_id": pcs.page_id, "reason": "no valid chunks"})
@@ -265,6 +268,7 @@ def run(cfg: ArticlesConfig, *, run_id: str, store: Optional[Store] = None, limi
         stats["chunks"] += row["chunk_count"]
         stats["images"] += row["image_count"]
         stats["articles_with_images"] += bool(row["image_count"])
+        stats["articles_with_ancestors"] += bool(row["ancestors"])
         writer.add(row)
 
     complete = not (partial or limited)

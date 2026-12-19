@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Answer } from "@/components/Answer";
-import { Sources } from "@/components/Sources";
+import { Sources, galleryOf } from "@/components/Sources";
 import { readNdjson } from "@/lib/ndjson";
 import { RECENT_TURNS } from "@/lib/prompt";
 import type { ChatEvent, ChatTurn, Citation, SearchResult } from "@/lib/types";
@@ -168,7 +168,12 @@ export default function Page() {
             </div>
           ) : (
             <div key={m.id} className="msg bot">
-              {m.searchQuery && messages.length > 2 && <p className="muted small">searched: “{m.searchQuery}”</p>}
+              {m.searchQuery && (
+                <p className="muted small">
+                  searched: “{m.searchQuery}”
+                  {m.search?.query.place && (m.search.query.place_articles ?? 0) > 0 && <> · place: {m.search.query.place}</>}
+                </p>
+              )}
               {m.tools && (
                 <p className="muted small">
                   tools:{" "}
@@ -179,6 +184,10 @@ export default function Page() {
               )}
               {m.text ? <Answer text={m.text} citations={m.citations ?? []} /> : m.pending && <p className="muted">Searching…</p>}
               {m.error && <p className="error">{m.error}</p>}
+              {/* Images-only replies have no text: say so when the gallery is empty too. */}
+              {!m.pending && !m.text && !m.error && m.search && galleryOf(m.search).length === 0 && (
+                <p className="muted">No matching photos found.</p>
+              )}
               {/* Photos and the source list appear once the answer has finished streaming. */}
               {m.search && !m.pending && <Sources search={m.search} citations={m.citations ?? []} />}
             </div>

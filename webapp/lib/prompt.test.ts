@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildContext, chunkBody, condenseMessages, looksLikeFollowUp, userPrompt } from "./prompt";
+import { buildContext, chunkBody, condenseMessages, hasJapanese, userPrompt } from "./prompt";
 import type { SearchResult } from "./types";
 
 const search: SearchResult = {
@@ -63,15 +63,24 @@ describe("prompts", () => {
     expect(msgs[1].content).toContain("Last message: food there?");
   });
 
+  it("condense without history sends only the message and asks for English", () => {
+    const msgs = condenseMessages([], "京都でおすすめの寺");
+    expect(msgs[0].content).toContain("translate");
+    expect(msgs[1].content).toBe("Last message: 京都でおすすめの寺");
+  });
+
+  it("detects Japanese questions", () => {
+    expect(hasJapanese("京都でおすすめの寺")).toBe(true);
+    expect(hasJapanese("ラーメン")).toBe(true);
+    expect(hasJapanese("ｶﾌｪ")).toBe(true);
+    expect(hasJapanese("Shibuya 周辺のカフェ")).toBe(true);
+    expect(hasJapanese("What can I eat in Kyoto?")).toBe(false);
+    expect(hasJapanese("Café in São Paulo")).toBe(false);
+  });
+
   it("userPrompt asks about the photo when there is no question", () => {
     expect(userPrompt("ctx", null, true)).toContain("What place is in this photo?");
     expect(userPrompt("", "q", false)).toContain("(no passages found)");
   });
 
-  it("detects likely follow-up turns", () => {
-    expect(looksLikeFollowUp("What about food there?")).toBe(true);
-    expect(looksLikeFollowUp("Any cheap hostels nearby?")).toBe(true);
-    expect(looksLikeFollowUp("What can I eat in Kyoto?")).toBe(false);
-    expect(looksLikeFollowUp("Best beaches in Okinawa")).toBe(false);
-  });
 });

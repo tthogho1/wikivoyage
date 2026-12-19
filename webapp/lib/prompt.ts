@@ -24,12 +24,6 @@ const MAX_PASSAGE_CHARS = 1800;
 /** How many past turns to keep, both for the follow-up rewrite prompt and for the answer's chat memory. */
 export const RECENT_TURNS = 6;
 
-// Matches either a leading connective ("And...", "What about...") or a pronoun/deictic word that can
-// only be resolved from the previous turn ("there", "it", "same place", ...). Used to decide whether a
-// question needs to be rewritten into a standalone search query before embedding (see looksLikeFollowUp).
-const FOLLOW_UP_RE =
-  /(^\s*(and|also|what about|how about)\b)|\b(there|that|those|it|they|them|this|these|same|another|again|nearby|around here|in that area)\b/i;
-
 /** Drop the "Title (type, region) — Section" header line embed_chunks.py puts on every chunk. */
 export function chunkBody(text: string): string {
   const i = text.indexOf("\n");
@@ -60,7 +54,12 @@ export function buildContext(search: SearchResult): { context: string; citations
   return { context: parts.join("\n\n---\n\n"), citations };
 }
 
-/** Prompt that turns a follow-up ("hotels there?") into a standalone search query. */
+/**
+ * Prompt that turns the user's message into a standalone English search query. The model decides whether
+ * the message follows up on the conversation ("hotels there?") and resolves it if so, and it translates
+ * non-English messages, since the BM25 index and the SigLIP2 text search match English best. The answer
+ * itself still uses the original question.
+ */
 export function condenseMessages(history: ChatTurn[], question: string): { role: "system" | "user"; content: string }[] {
   const convo = history
     .slice(-RECENT_TURNS)
@@ -71,17 +70,22 @@ export function condenseMessages(history: ChatTurn[], question: string): { role:
       role: "system",
       content:
         "Rewrite the user's last message as one standalone English search query for a travel guide. " +
-        "Resolve pronouns and 'there' using the conversation. Keep place names. Output only the query.",
+        "Use the conversation only if the last message depends on it (pronouns, 'there', 'what about…', " +
+        "a missing place or topic); if the last message is a new, self-contained question, ignore the conversation " +
+        "and keep its meaning unchanged. If the message is not in English, translate it. " +
+        "Write place names the way the English Wikivoyage does (e.g. 清水寺 → Kiyomizu-dera, 道頓堀 → Dotonbori). " +
+        "Output only the query.",
     },
-    { role: "user", content: `Conversation:\n${convo}\n\nLast message: ${question}` },
+    { role: "user", content: `${convo ? `Conversation:\n${convo}\n\n` : ""}Last message: ${question}` },
   ];
 }
 
-/** Heuristic: rewrite only likely follow-up turns; keep standalone questions untouched. */
-export function looksLikeFollowUp(question: string): boolean {
-  const q = question.trim();
-  if (!q) return false;
-  return FOLLOW_UP_RE.test(q);
+// Hiragana, katakana (full and half width) and CJK ideographs.
+const JAPANESE_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
+
+/** Questions with Japanese text are rewritten into English before search (see condenseMessages). */
+export function hasJapanese(question: string): boolean {
+  return JAPANESE_RE.test(question);
 }
 
 export function userPrompt(context: string, question: string | null, hasImage: boolean): string {

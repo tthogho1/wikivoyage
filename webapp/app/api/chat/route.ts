@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { env } from "@/lib/env";
 import { encodeEvent } from "@/lib/ndjson";
-import { SYSTEM_PROMPT, RECENT_TURNS, buildContext, condenseMessages, looksLikeFollowUp, userPrompt } from "@/lib/prompt";
+import { SYSTEM_PROMPT, RECENT_TURNS, buildContext, condenseMessages, hasJapanese, userPrompt } from "@/lib/prompt";
 import { RetrievalError, searchArticles } from "@/lib/retrieval";
 import type { ChatEvent } from "@/lib/types";
 
@@ -66,11 +66,12 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (ev: ChatEvent) => controller.enqueue(encodeEvent(ev));
       try {
-        // 1. Follow-ups ("what about food there?") become a standalone query before embedding.
-        //    Chat memory for generation is NOT gated on this: a missed follow-up heuristic should only
-        //    degrade the search query, never wipe the assistant's conversational memory.
+        // 1. Before embedding, the LLM turns the question into a standalone English query: with any chat
+        //    history it decides itself whether the question follows up on it (no keyword heuristic), and
+        //    Japanese questions are translated even on the first turn. Only a first-turn question without
+        //    Japanese skips the extra call. Chat memory for the answer is separate and always kept.
         let searchQuery = question;
-        if (question && history.length > 0 && looksLikeFollowUp(question)) {
+        if (question && (history.length > 0 || hasJapanese(question))) {
           const r = await openai.chat.completions.create({
             model: MODEL,
             messages: condenseMessages(history, question),

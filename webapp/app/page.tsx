@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Answer } from "@/components/Answer";
 import { Sources } from "@/components/Sources";
 import { readNdjson } from "@/lib/ndjson";
+import { RECENT_TURNS } from "@/lib/prompt";
 import type { ChatEvent, ChatTurn, Citation, SearchResult } from "@/lib/types";
 
 interface Message {
@@ -85,9 +86,11 @@ export default function Page() {
     const question = text.trim();
     if ((!question && !image) || busy) return;
 
+    // Only the turns the server uses (it rejects > 20 turns or > 8000 chars per turn).
     const history: ChatTurn[] = messages
       .filter((m) => !m.error && !m.pending && m.text)
-      .map((m) => ({ role: m.role, content: m.text }));
+      .slice(-RECENT_TURNS)
+      .map((m) => ({ role: m.role, content: m.text.slice(0, 8000) }));
     const userMsg: Message = { id: nextIdRef.current++, role: "user", text: question, imageUrl: preview ?? undefined };
     const botMsg: Message = { id: nextIdRef.current++, role: "assistant", text: "", pending: true };
     setMessages((ms) => [...ms, userMsg, botMsg]);

@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "next": "^16.4.6",
     "openai": "^7.57.0",
     "react": "^19.3.1",

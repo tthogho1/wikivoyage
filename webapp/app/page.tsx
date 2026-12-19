@@ -16,6 +16,8 @@ interface Message {
   search?: SearchResult;
   citations?: Citation[];
   searchQuery?: string | null;
+  /** MCP tools called while answering ("server/tool" → status). */
+  tools?: Record<string, "start" | "done" | "error">;
   error?: string;
   pending?: boolean;
 }
@@ -117,6 +119,7 @@ export default function Page() {
       for await (const ev of readNdjson<ChatEvent>(resp.body)) {
         if (ev.type === "sources") update(botMsg.id, { search: ev.search, citations: ev.citations, searchQuery: ev.searchQuery });
         else if (ev.type === "delta") update(botMsg.id, (m) => ({ text: m.text + ev.text }));
+        else if (ev.type === "tool") update(botMsg.id, (m) => ({ tools: { ...m.tools, [ev.name]: ev.status } }));
         else if (ev.type === "error") update(botMsg.id, { error: ev.message });
       }
     } catch (e) {
@@ -166,6 +169,14 @@ export default function Page() {
           ) : (
             <div key={m.id} className="msg bot">
               {m.searchQuery && messages.length > 2 && <p className="muted small">searched: “{m.searchQuery}”</p>}
+              {m.tools && (
+                <p className="muted small">
+                  tools:{" "}
+                  {Object.entries(m.tools)
+                    .map(([name, st]) => `${name}${st === "start" ? " …" : st === "error" ? " (failed)" : " ✓"}`)
+                    .join(", ")}
+                </p>
+              )}
               {m.text ? <Answer text={m.text} citations={m.citations ?? []} /> : m.pending && <p className="muted">Searching…</p>}
               {m.error && <p className="error">{m.error}</p>}
               {/* Photos and the source list appear once the answer has finished streaming. */}

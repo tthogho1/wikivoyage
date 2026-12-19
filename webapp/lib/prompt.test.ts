@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildContext, chunkBody, condenseMessages, hasJapanese, userPrompt } from "./prompt";
+import { TOOLS_REMINDER, buildContext, chunkBody, condenseMessages, hasJapanese, userPrompt } from "./prompt";
 import type { SearchResult } from "./types";
 
 const search: SearchResult = {
@@ -81,6 +81,13 @@ describe("prompts", () => {
   it("userPrompt asks about the photo when there is no question", () => {
     expect(userPrompt("ctx", null, true)).toContain("What place is in this photo?");
     expect(userPrompt("", "q", false)).toContain("(no passages found)");
+  });
+
+  it("userPrompt adds the tool reminder after the question only when tools are offered", () => {
+    expect(userPrompt("ctx", "q", false)).not.toContain(TOOLS_REMINDER);
+    const withTools = userPrompt("ctx", "q", false, true);
+    expect(withTools.endsWith(TOOLS_REMINDER)).toBe(true);
+    expect(withTools.indexOf("Question: q")).toBeLessThan(withTools.indexOf(TOOLS_REMINDER));
   });
 
 });

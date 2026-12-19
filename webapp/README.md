@@ -39,12 +39,46 @@ Settings come from the repo-root `.env`. `webapp/.env.local` overrides it (see `
 `POST /api/chat` takes multipart data: `question?`, `image?` (jpeg/png/webp/gif, at most 20 MB),
 and `history?` (JSON `[{role, content}]`). It streams NDJSON:
 `{"type":"sources", searchQuery, search, citations}`, then `{"type":"delta", text}` events,
-then `{"type":"done"}`, or `{"type":"error", message}` on failure.
+then `{"type":"done"}`, or `{"type":"error", message}` on failure. When the model calls an MCP tool,
+`{"type":"tool", name: "server/tool", status: "start"|"done"|"error"}` events appear between the deltas.
+
+## MCP servers (pluggable tools)
+
+The chat can use tools from any MCP server listed in `webapp/mcp.json`. That file uses the same format
+as Claude Desktop and Claude Code, and it is gitignored; copy `mcp.example.json` to start. You set the
+servers up in this file only, with no code changes:
+
+```jsonc
+{
+  "mcpServers": {
+    "weather": { "command": "npx", "args": ["-y", "some-weather-mcp"], "env": { "API_KEY": "${WEATHER_API_KEY}" } },
+    "flights": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer ${FLIGHTS_TOKEN}" } },
+    "maps":    { "url": "http://127.0.0.1:9000/mcp", "disabled": true }
+  }
+}
+```
+
+- **Add a server:** add an entry. **Remove one:** delete the entry, or set `"disabled": true`. The file
+  is re-read when it changes, so the next chat request uses the new list without a restart.
+- **Transport:** an entry with `command` starts a stdio server. An entry with `url` uses Streamable HTTP.
+- **Secrets:** `${VAR}` is filled from the environment, including `../.env`. An entry that uses an unset
+  variable is skipped, and the server log says why.
+- **Optional keys:** `allowedTools` and `disabledTools` (MCP tool names) and `timeoutMs` (per call,
+  default 20000).
+- **Config location:** `MCP_CONFIG` overrides the path (default `mcp.json` in the working directory).
+  Set it in Docker or ECS, and mount or copy the file there.
+- **How it fits the chat:** Wikivoyage search still runs on every question. The MCP tools are offered
+  to the model for the answer, and it may call them for live data, up to 5 rounds.
+- **Tool names:** tools reach the model as `<server>__<tool>`.
+- **Failures:** a server that fails to connect is skipped and retried after 30 s, and the answer goes
+  ahead without it.
+- **Deploy image:** the image (`node:22-slim`) can run `npx` stdio servers but not Python/`uvx` ones, so
+  prefer `url` servers on ECS.
 
 ## Checks
 
 ```bash
-npm test          # vitest: prompt building, NDJSON parsing
+npm test          # vitest: prompt building, NDJSON parsing, MCP config + registry
 npm run typecheck
 npm run build
 ```

@@ -88,10 +88,28 @@ export function hasJapanese(question: string): boolean {
   return JAPANESE_RE.test(question);
 }
 
-export function userPrompt(context: string, question: string | null, hasImage: boolean): string {
+/**
+ * Placed after the question when MCP tools are offered. With ~9 long passages in the message, the model
+ * otherwise ignores the tools (even with TOOLS_PROMPT in the system prompt) and answers "the context does
+ * not say"; this reminder next to the question is what makes it call them.
+ */
+export const TOOLS_REMINDER =
+  "(The passages are a travel guide: they do not list actual flights, schedules or flight durations. " +
+  "If the question asks about specific flights, flight times, routes or connections, call the matching tool first, " +
+  "even if the passages mention airports or flights in general.)";
+
+export function userPrompt(context: string, question: string | null, hasImage: boolean, hasTools = false): string {
   const q =
     question ??
     "What place is in this photo? Describe it and tell me about the matching destination.";
   const img = hasImage ? "\n(The user attached the photo shown with this message.)" : "";
-  return `Context passages:\n\n${context || "(no passages found)"}\n\nQuestion: ${q}${img}`;
+  const tools = hasTools ? `\n\n${TOOLS_REMINDER}` : "";
+  return `Context passages:\n\n${context || "(no passages found)"}\n\nQuestion: ${q}${img}${tools}`;
 }
+
+/** Appended to SYSTEM_PROMPT only when MCP tools (mcp.json) are offered to the model. */
+export const TOOLS_PROMPT = `You also have tools from external services (their names start with the service, e.g. "weather__...").
+Call a tool only when the question needs live or external data the passages cannot give (weather, flights,
+routes, prices today, ...). Travel-guide facts still come from the passages with [n] citations; for facts
+that come from a tool, name the source instead, e.g. "(via weather)". If a tool returns an error, answer
+from the passages and say the live data was unavailable.`;

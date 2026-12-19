@@ -66,5 +66,7 @@ export interface ChatTurn {
 export type ChatEvent =
   | { type: "sources"; searchQuery: string | null; search: SearchResult; citations: Citation[] }
   | { type: "delta"; text: string }
+  /** An MCP tool (mcp.json) the model called while answering; name is "server/tool". */
+  | { type: "tool"; name: string; status: "start" | "done" | "error" }
   | { type: "done" }
   | { type: "error"; message: string };

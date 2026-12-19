@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "everything": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-everything"],
+      "allowedTools": ["echo", "get-sum"],
+      "disabled": true
+    },
+    "remote-example": {
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${EXAMPLE_MCP_TOKEN}" },
+      "timeoutMs": 20000,
+      "disabled": true
+    }
+  }
+}

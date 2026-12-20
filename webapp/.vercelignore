@@ -1,0 +1,7 @@
+# Never upload local settings: production values are Vercel environment variables.
+.env*.local
+.env
+mcp.json
+node_modules
+.next
+*.tsbuildinfo

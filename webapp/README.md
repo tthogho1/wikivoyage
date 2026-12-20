@@ -38,7 +38,7 @@ Settings come from the repo-root `.env`. `webapp/.env.local` overrides it (see `
 
 ## API
 
-`POST /api/chat` takes multipart data: `question?`, `image?` (jpeg/png/webp/gif, at most 20 MB),
+`POST /api/chat` takes multipart data: `question?`, `image?` (jpeg/png/webp/gif, at most 4 MB; the page shrinks larger photos to 1600 px JPEG first),
 and `history?` (JSON `[{role, content}]`). It streams NDJSON:
 `{"type":"sources", searchQuery, search, citations}`, then `{"type":"delta", text}` events,
 then `{"type":"done"}`, or `{"type":"error", message}` on failure. When the model calls an MCP tool,

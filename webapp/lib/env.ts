@@ -15,4 +15,8 @@ export const env = {
   get retrievalUrl() {
     return process.env.RETRIEVAL_URL || "http://127.0.0.1:8001";
   },
+  /** Bearer token for the retrieval API (its RETRIEVAL_API_TOKEN); empty = send none (local API). */
+  get retrievalToken() {
+    return process.env.RETRIEVAL_TOKEN ?? "";
+  },
 };

@@ -27,7 +27,8 @@ export async function searchArticles(opts: {
   const RETRIEVAL_URL = env.retrievalUrl;
   let resp: Response;
   try {
-    resp = await fetch(`${RETRIEVAL_URL}/search`, { method: "POST", body: form, signal: opts.signal });
+    const headers: Record<string, string> = env.retrievalToken ? { Authorization: `Bearer ${env.retrievalToken}` } : {};
+    resp = await fetch(`${RETRIEVAL_URL}/search`, { method: "POST", body: form, headers, signal: opts.signal });
   } catch (e) {
     throw new RetrievalError(
       `Retrieval API not reachable at ${RETRIEVAL_URL} (start: uvicorn article_db.api:app --port 8001): ${String(e)}`,

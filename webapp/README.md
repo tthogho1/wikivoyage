@@ -77,6 +77,26 @@ servers up in this file only, with no code changes:
 - **Deploy image:** the image (`node:22-slim`) can run `npx` stdio servers but not Python/`uvx` ones, so
   prefer `url` servers on ECS.
 
+## Deploy (Vercel)
+
+Production: https://wikivoyage.vercel.app (Vercel project `wikivoyage`, Root Directory `webapp`). The
+retrieval API runs on a Fly.io Sprite, see `../infra/SPRITES.md`.
+
+```bash
+# From the repo root (Root Directory is webapp, so uploads must start at the root). The root
+# .vercelignore uploads only webapp/, without .env*, mcp.json, node_modules and .next.
+npx vercel login
+npx vercel link --yes --project wikivoyage      # once; writes .vercel/ (gitignored)
+npx vercel deploy --prod
+```
+
+Production environment variables (`npx vercel env ls production`): `OPENAI_API_KEY` and
+`RETRIEVAL_TOKEN` (sensitive), `OPENAI_MODEL`, `RETRIEVAL_URL` (the Sprite URL). `RETRIEVAL_TOKEN` must
+equal `RETRIEVAL_API_TOKEN` in the API's `.env`. Vercel caps request bodies at 4.5 MB, so the page
+shrinks photos before upload, and `/api/chat` runs up to `maxDuration` = 120 s. `mcp.json` is not
+deployed, so the answer runs without MCP tools. The GitHub repo is connected too: pushes create
+preview deployments, which have no environment variables yet.
+
 ## Checks
 
 ```bash

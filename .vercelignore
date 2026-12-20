@@ -1,0 +1,10 @@
+# Vercel builds only webapp/ (project Root Directory). Upload nothing else: the repo root holds .env,
+# .venv and the pipeline data. Local settings stay local; production values are Vercel env vars.
+/*
+!/webapp
+/webapp/node_modules
+/webapp/.next
+/webapp/.vercel
+/webapp/.env*
+/webapp/mcp.json
+/webapp/*.tsbuildinfo

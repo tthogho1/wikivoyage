@@ -11,8 +11,11 @@ import type { ChatEvent } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** Seconds: rewrite + retrieval (slow when the API wakes from sleep) + the streamed answer and tool rounds. */
+export const maxDuration = 120;
 
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+// Vercel rejects request bodies over 4.5 MB; the page shrinks photos well below this before sending.
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 const History = z
@@ -47,7 +50,7 @@ export async function POST(req: Request) {
   const mode = Mode.parse(form.get("mode")?.toString());
   if (!question && !image) return badRequest("send a question, an image, or both");
   if (question && question.length > 2000) return badRequest("question longer than 2000 characters");
-  if (image && image.size > MAX_IMAGE_BYTES) return badRequest("image larger than 20 MB", 413);
+  if (image && image.size > MAX_IMAGE_BYTES) return badRequest("image larger than 4 MB", 413);
   if (image && !IMAGE_TYPES.includes(image.type)) return badRequest(`unsupported image type ${image.type}`);
 
   let rawHistory: unknown;

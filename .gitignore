@@ -25,3 +25,4 @@ images_work/
 
 # StructArray article DB work dir
 articles_work/
+.vercel

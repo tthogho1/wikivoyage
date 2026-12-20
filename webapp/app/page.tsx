@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Answer } from "@/components/Answer";
 import { Sources, galleryOf } from "@/components/Sources";
 import { readNdjson } from "@/lib/ndjson";
+import { shrinkImage } from "@/lib/shrinkImage";
 import { RECENT_TURNS } from "@/lib/prompt";
 import type { ChatEvent, ChatTurn, Citation, SearchResult } from "@/lib/types";
 
@@ -100,7 +101,10 @@ export default function Page() {
 
     const form = new FormData();
     if (question) form.set("question", question);
-    if (image) form.set("image", image, image.name);
+    if (image) {
+      const upload = await shrinkImage(image); // stay under the host's request size limit
+      form.set("image", upload, upload.name);
+    }
     form.set("history", JSON.stringify(history));
     form.set("mode", mode);
     setImage(null);

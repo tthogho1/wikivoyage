@@ -39,9 +39,11 @@ fly sprites file push -o $ORG -s $S /tmp/sprite.env /home/sprite/app/.env && rm 
 fly sprites exec -o $ORG -s $S -- sh -lc 'sudo chown sprite:sprite /home/sprite/app/.env && chmod 600 /home/sprite/app/.env'
 
 # 4. Service. Must listen on 0.0.0.0 and the declared port. The service named `http` gets the short URL.
-#    Services restart on wake; they do not keep the Sprite awake.
+#    Services restart on wake; they do not keep the Sprite awake. MODELS_MMAP=false keeps the weights in
+#    ordinary memory (see "Memory" below). Running `register` again replaces the definition.
 fly sprites services register -o $ORG -s $S http --port 8001 --protocol http --restart always \
   --cwd /home/sprite/app --env QWEN_DEVICE=cpu --env SIGLIP_DEVICE=cpu --env HF_HUB_DISABLE_TELEMETRY=1 \
+  --env MODELS_MMAP=false \
   -- /home/sprite/app/.venv/bin/uvicorn article_db.api:app --host 0.0.0.0 --port 8001
 ```
 
@@ -78,25 +80,38 @@ fly sprites destroy -o $ORG $S                      # permanent
   `fly sprites config update -o $ORG $S --url-auth public` makes the `http` service public; the platform
   then authenticates nobody, and `article_db.api` has no auth of its own. Add a shared token check first.
 - **Limits:** 100 MB request body, 100 s to first byte.
+- **A cold stop loses the service.** After `fly sprites stop --cold` (or anything else that cold-starts the
+  Sprite) the `http` service came back as the default (port 8080, no process) and the API was down until
+  it was registered again (step 4). Files, `.env` and the model cache survived. Normal sleep/wake does not
+  do this. Check with `fly sprites services status -o $ORG $S http` after any cold start.
 - **Sleep and cost:** sleeps after 30 s idle (`--idle-timeout`, `--no-auto-idle`,
   `fly sprites keep-awake --for 1h`). Asleep costs only storage; awake bills CPU-hours and the memory
   actually used.
 
-## Known problem: image searches are slow
+## Memory: why MODELS_MMAP=false
 
-Measured on 2026-12-20 on the Sprite:
+transformers memory-maps the safetensors weights by default, so they sit in the page cache. The Sprite's
+VM shows 16 GB, but the host reclaims memory through `virtio_balloon`, and what it took varied from minute
+to minute (MemAvailable from 0.5 GB to 14.5 GB). When the page cache was squeezed, the weights were
+evicted and every SigLIP2 search re-read them from disk (hundreds to thousands of major page faults per
+request): 10–17 s instead of ~2 s. Sleep itself was not the cause: a suspend keeps the cache.
 
-| Search | Time |
-|---|---|
-| Text only (`mode=text`) | 0.8–1.0 s |
-| Anything that runs SigLIP2 (`mode=both` with text, image only, text + image) | 10–17 s |
-| First request after a wake | up to ~23 s |
+`MODELS_MMAP=false` (`image_embedding.embedder.models_mmap`) loads SigLIP2 and Qwen3 with transformers'
+`disable_mmap`, so the ~6 GB of weights are ordinary (anonymous) memory that is never evicted. Memory is
+billed on use up to 16 GB, so this costs about 5 GB more while awake (~$0.11 per awake hour at
+$0.021875/GB-h) and nothing extra while asleep. Keep `--max-ram-gb` at 16: the cost is the same as 8 GB for
+the same use, 8 GB leaves no headroom, and above 16 GB memory is billed as requested and the Sprite is
+stopped rather than suspended when idle.
 
-Qwen3 encodes a query in 0.4 s and a Zilliz round trip (aws-eu-central-1) takes 0.1 s, so neither is the
-cause. The VM reports 16 GB, but `virtio_balloon` had taken back ~13 GB (MemAvailable ~1.5 GB, AnonPages
-~0.7 GB, uvicorn RSS ~2 GB, 512 MB swap full). The models need ~6 GB, so their memory-mapped weights are
-evicted and re-read from disk on each request: high iowait, major page faults climbing per request.
-CPU count is not the bottleneck while that happens.
+Measured 2026-12-20 (single requests on the Sprite, seconds):
 
-Not yet tried: `--no-auto-idle` / keep-awake to see whether the balloon deflates, or asking Fly.io about it.
-The fallback is a regular Fly App (Fly Machines) with fixed RAM, e.g. 4 CPUs / 8 GB with auto stop/start.
+| | image search | text (`mode=text`) | default (`both`) |
+|---|---|---|---|
+| mmap, weights evicted | 9–17 | 4.2 | 7.3–7.7 |
+| mmap, weights cached | 2.0–2.4 | 0.9 | 1.5–2.7 |
+| `MODELS_MMAP=false`, after restart | 2.0–3.4 | 2.6 (first) | 1.6 |
+| `MODELS_MMAP=false`, after sleep + wake | 11 (first), then 2.2 | 2.3 | 2.0 |
+| `MODELS_MMAP=false`, after 15 min asleep | 14.8 (first), then 2.2–2.6 | 1.4 | 1.8 |
+
+The first request that runs SigLIP2 after a wake stays slow (11–15 s: the suspended memory is restored
+lazily as it is touched); every request after it is steady.

@@ -1,7 +1,9 @@
 """SigLIP2 image and text encoder producing L2-normalised float32 vectors."""
 from __future__ import annotations
 
+import inspect
 import logging
+import os
 from typing import Any, Optional
 
 import numpy as np
@@ -9,6 +11,32 @@ import numpy as np
 logger = logging.getLogger("wikivoyage.images.embedder")
 
 TEXT_MAX_LENGTH = 64  # SigLIP2 was trained with max_length=64 padded text
+
+
+def models_mmap() -> bool:
+    """MODELS_MMAP (default true): let transformers memory-map the safetensors weights. Set false where the
+    host reclaims page cache (Fly.io Sprites: the memory balloon evicts mmapped weights, so every search
+    re-reads them from disk); the weights then live in ordinary memory, which is billed but never evicted."""
+    return os.environ.get("MODELS_MMAP", "true").strip().lower() not in ("0", "false", "no", "off")
+
+
+def no_mmap_load_kwargs() -> dict:
+    """from_pretrained kwargs that read the weights fully into RAM, or {} when this transformers has no
+    switch for it (then call keep_in_ram after loading)."""
+    from transformers import PreTrainedModel
+
+    params = inspect.signature(PreTrainedModel.from_pretrained).parameters
+    return {"disable_mmap": True} if "disable_mmap" in params else {}
+
+
+def keep_in_ram(model) -> None:
+    """Copy CPU weights out of the memory-mapped checkpoint into ordinary (anonymous) memory."""
+    import torch
+
+    with torch.no_grad():
+        for t in list(model.parameters()) + list(model.buffers()):
+            if t.device.type == "cpu":
+                t.data = t.data.clone()
 
 
 def pick_device(device: str = "auto") -> str:
@@ -69,11 +97,18 @@ class SiglipImageEmbedder:
         self.torch_dtype = pick_dtype(self.device, dtype)
         logger.info("loading %s (revision=%s) on %s/%s", model_id, revision or "main", self.device, self.torch_dtype)
         kw = {"revision": revision, "token": hf_token}
+        no_mmap = not models_mmap()
+        load_kw = no_mmap_load_kwargs() if no_mmap else {}
+        kw_model = {**kw, **load_kw}
         try:
-            self.model = AutoModel.from_pretrained(model_id, dtype=self.torch_dtype, **kw)
+            self.model = AutoModel.from_pretrained(model_id, dtype=self.torch_dtype, **kw_model)
         except TypeError:  # transformers < 4.56 only knows torch_dtype
-            self.model = AutoModel.from_pretrained(model_id, torch_dtype=self.torch_dtype, **kw)
+            self.model = AutoModel.from_pretrained(model_id, torch_dtype=self.torch_dtype, **kw_model)
         self.model.to(self.device).eval()
+        if no_mmap and not load_kw:
+            keep_in_ram(self.model)
+        if no_mmap:
+            logger.info("weights in RAM (%s)", "disable_mmap" if load_kw else "copied off the mmap")
         self.processor = AutoProcessor.from_pretrained(model_id, **kw)
         self.model_revision = (
             getattr(self.model.config, "_commit_hash", None) or revision or "unknown"

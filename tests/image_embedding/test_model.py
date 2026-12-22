@@ -35,3 +35,8 @@ def test_text_matches_image(embedder):
     img = embedder.embed_images([_sun()])[0]
     texts = embedder.embed_texts(["a yellow sun in a blue sky", "a plate of sushi"])
     assert float(texts[0] @ img) > float(texts[1] @ img)
+
+
+def test_text_case_does_not_matter(embedder):
+    a, b = embedder.embed_texts(["Mount Fuji", "mount fuji"])
+    assert float(a @ b) > 0.999

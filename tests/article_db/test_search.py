@@ -85,6 +85,14 @@ def test_text_only_uses_qwen_and_siglip_text():
     assert [c["anns_field"] for c in client.searches] == ["chunks[embedding]", "images[embedding]"]
 
 
+def test_image_text_is_used_only_for_the_image_search():
+    s, _, text, sig = make()
+    s.search("Mount Fuji travel guide", image_text=" mount fuji ")
+    assert text.calls == [["Mount Fuji travel guide"]] and sig.text_calls == [["mount fuji"]]
+    s.search("Mount Fuji travel guide", image_text=" ")  # blank → text
+    assert sig.text_calls[-1] == ["Mount Fuji travel guide"]
+
+
 def test_image_only_uses_siglip_image_and_intro_chunks():
     s, client, text, sig = make()
     res = s.search(None, img())

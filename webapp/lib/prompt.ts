@@ -54,16 +54,19 @@ export function buildContext(search: SearchResult): { context: string; citations
   return { context: parts.join("\n\n---\n\n"), citations };
 }
 
-/** What the rewrite step gives the search: an English query and the place it is about. */
+/** What the rewrite step gives the search: an English query, a phrase for the photo search, and the place. */
 export interface SearchRewrite {
   query: string;
+  /** What a matching photo shows, in a few words ("mount fuji"): the SigLIP2 image search uses it. */
+  imageQuery: string;
   /** English Wikivoyage title of the place the question is about, or null when it names none. */
   place: string | null;
 }
 
 /**
  * Prompt that turns the user's message into a standalone English search query plus the place it is about,
- * as JSON. The model decides whether the message follows up on the conversation ("hotels there?") and
+ * as JSON, with a short phrase for the photo search (words like "travel guide" pull in unrelated photos).
+ * The model decides whether the message follows up on the conversation ("hotels there?") and
  * resolves it if so, and it translates non-English messages, since the BM25 index and the SigLIP2 text
  * search match English best. The place makes the search rank that place's articles first. The answer itself
  * still uses the original question.
@@ -77,13 +80,17 @@ export function condenseMessages(history: ChatTurn[], question: string): { role:
     {
       role: "system",
       content:
-        'Return a JSON object {"query": string, "place": string} for searching a travel guide.\n' +
+        'Return a JSON object {"query": string, "image_query": string, "place": string} for searching a travel guide.\n' +
         "query: the user's last message as one standalone English search query that makes sense on its own, " +
         "so it names the destination whenever there is one. " +
         "Use the conversation only if the last message depends on it (pronouns, 'there', 'what about…', " +
         "a missing place or topic); if the last message is a new, self-contained question, ignore the conversation " +
         "and keep its meaning unchanged. If the message is not in English, translate it. " +
         "Write place names the way the English Wikivoyage does (e.g. 清水寺 → Kiyomizu-dera, 道頓堀 → Dotonbori).\n" +
+        "image_query: what a photo matching the message would show, as a short lowercase English phrase of 1 to 6 " +
+        "words: the sight, scene or object, with the place name when there is one. Leave out words that are not " +
+        "visible in a photo (travel guide, photos of, best, cheap, how to, tell me about), e.g. 富士山 → " +
+        '"mount fuji", "What can I eat in Kyoto?" → "kyoto food", "Cheap hotels in Aachen" → "hotel in aachen".\n' +
         "place: the destination the question is about (a city, region or country, resolved from the conversation " +
         'for follow-ups), written exactly as its English Wikivoyage article title, e.g. "Kyoto", "Okinawa", ' +
         '"Hokkaido", "Sapporo". For a sight or district, give the city it is in (Kiyomizu-dera → "Kyoto"). ' +
@@ -96,12 +103,13 @@ export function condenseMessages(history: ChatTurn[], question: string): { role:
 /** Read the rewrite step's JSON; anything unusable falls back to the original question and no place. */
 export function parseRewrite(content: string | null | undefined, question: string): SearchRewrite {
   try {
-    const v = JSON.parse(content ?? "") as { query?: unknown; place?: unknown };
+    const v = JSON.parse(content ?? "") as { query?: unknown; image_query?: unknown; place?: unknown };
     const query = typeof v.query === "string" && v.query.trim() ? v.query.trim() : question;
     const place = typeof v.place === "string" && v.place.trim() ? v.place.trim().slice(0, 200) : null;
-    return { query, place };
+    const imageQuery = typeof v.image_query === "string" && v.image_query.trim() ? v.image_query.trim().slice(0, 200) : query;
+    return { query, imageQuery, place };
   } catch {
-    return { query: question, place: null };
+    return { query: question, imageQuery: question, place: null };
   }
 }
 

@@ -69,18 +69,25 @@ describe("prompts", () => {
     expect(msgs[1].content).toBe("Last message: 京都でおすすめの寺");
   });
 
-  it("condense asks for JSON with a query and a place", () => {
+  it("condense asks for JSON with a query, an image query and a place", () => {
     const sys = condenseMessages([], "x")[0].content;
     expect(sys).toContain('"query"');
+    expect(sys).toContain('"image_query"');
     expect(sys).toContain('"place"');
   });
 
-  it("parseRewrite reads query and place, and falls back on bad output", () => {
-    expect(parseRewrite('{"query":"Cheap ramen in Kyoto","place":"Kyoto"}', "q")).toEqual({ query: "Cheap ramen in Kyoto", place: "Kyoto" });
-    expect(parseRewrite('{"query":"Best beaches in Asia","place":""}', "q")).toEqual({ query: "Best beaches in Asia", place: null });
-    expect(parseRewrite('{"query":"  ","place":3}', "q")).toEqual({ query: "q", place: null });
-    expect(parseRewrite("Cheap ramen in Kyoto", "q")).toEqual({ query: "q", place: null });
-    expect(parseRewrite(null, "q")).toEqual({ query: "q", place: null });
+  it("parseRewrite reads query, image query and place, and falls back on bad output", () => {
+    expect(parseRewrite('{"query":"Mount Fuji travel guide","image_query":" mount fuji ","place":"Mount Fuji"}', "富士山")).toEqual({
+      query: "Mount Fuji travel guide",
+      imageQuery: "mount fuji",
+      place: "Mount Fuji",
+    });
+    const beaches = "Best beaches in Asia";
+    expect(parseRewrite(`{"query":"${beaches}","place":""}`, "q")).toEqual({ query: beaches, imageQuery: beaches, place: null });
+    const fallback = { query: "q", imageQuery: "q", place: null };
+    expect(parseRewrite('{"query":"  ","image_query":" ","place":3}', "q")).toEqual(fallback);
+    expect(parseRewrite("Cheap ramen in Kyoto", "q")).toEqual(fallback);
+    expect(parseRewrite(null, "q")).toEqual(fallback);
   });
 
   it("userPrompt asks about the photo when there is no question", () => {

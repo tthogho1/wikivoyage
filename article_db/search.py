@@ -213,13 +213,17 @@ class ArticleSearcher:
     # ------------------------------------------------------------------ public
     def search(self, text: Optional[str] = None, image: Any = None, *, top_k: int = 5,
                filters: Optional[SearchFilters] = None, mode: str = "both",
-               keyword: bool = True, place: Optional[str] = None) -> SearchResult:
+               keyword: bool = True, place: Optional[str] = None,
+               image_text: Optional[str] = None) -> SearchResult:
         """``image`` is a PIL image. ``mode``: both / text (chunks only) / image (images only).
         ``keyword=False`` turns off the BM25 half of the text search (dense only).
         ``place`` (a Wikivoyage title, e.g. "Kyoto") boosts that place and the places inside it; it is
-        not used when a photo picks the articles (text + photo)."""
+        not used when a photo picks the articles (text + photo).
+        ``image_text`` is what SigLIP2 searches the images with instead of ``text``: a short phrase of what
+        the photo shows ("mount fuji"). Ignored without ``text`` and when there is a photo."""
         text = (text or "").strip() or None
         place = (place or "").strip() or None
+        image_text = (image_text or "").strip() or text
         if text is None and image is None:
             raise ValueError("give text, an image, or both")
         filters = filters or SearchFilters()
@@ -256,7 +260,7 @@ class ArticleSearcher:
                     lists["image"] = self._photo_search(image, filters, lim)
                     encoders.append("siglip2-image")
                 elif text is not None:
-                    tvec = self._need(self.image_embedder, "image").embed_texts([text])[0]
+                    tvec = self._need(self.image_embedder, "image").embed_texts([image_text])[0]
                     hits: list[_Elem] = []
                     if place:  # photos of the place; any article when it has none that match
                         hits = self._elem_search(tvec, IMAGE_FIELD, _and(filters.article_expr(),

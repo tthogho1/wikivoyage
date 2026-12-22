@@ -5,7 +5,7 @@ import { z } from "zod";
 import { env } from "@/lib/env";
 import { mcpRegistry, type Toolset } from "@/lib/mcp/registry";
 import { encodeEvent } from "@/lib/ndjson";
-import { SYSTEM_PROMPT, RECENT_TURNS, TOOLS_PROMPT, buildContext, condenseMessages, parseRewrite, userPrompt } from "@/lib/prompt";
+import { RECENT_TURNS, buildContext, condenseMessages, parseRewrite, systemPrompt, userPrompt } from "@/lib/prompt";
 import { RetrievalError, searchArticles } from "@/lib/retrieval";
 import type { ChatEvent } from "@/lib/types";
 
@@ -125,7 +125,7 @@ export async function POST(req: Request) {
         }
 
         const messages: ChatCompletionMessageParam[] = [
-          { role: "system", content: tools ? `${SYSTEM_PROMPT}\n\n${TOOLS_PROMPT}` : SYSTEM_PROMPT },
+          { role: "system", content: systemPrompt(!!image, !!tools) },
           ...history.slice(-RECENT_TURNS).map((t) => ({ role: t.role, content: t.content }) as ChatCompletionMessageParam),
           { role: "user", content },
         ];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TOOLS_REMINDER, buildContext, chunkBody, condenseMessages, parseRewrite, userPrompt } from "./prompt";
+import { TOOLS_REMINDER, buildContext, chunkBody, condenseMessages, parseRewrite, systemPrompt, userPrompt } from "./prompt";
 import type { SearchResult } from "./types";
 
 const search: SearchResult = {
@@ -88,6 +88,18 @@ describe("prompts", () => {
     expect(parseRewrite('{"query":"  ","image_query":" ","place":3}', "q")).toEqual(fallback);
     expect(parseRewrite("Cheap ramen in Kyoto", "q")).toEqual(fallback);
     expect(parseRewrite(null, "q")).toEqual(fallback);
+  });
+
+  it("the system prompt mentions photos and tools only when there are any", () => {
+    expect(systemPrompt(false, false)).not.toMatch(/photo/i);
+    expect(systemPrompt(true, false)).toContain("attached a photo");
+    expect(systemPrompt(false, true)).toContain("tools from external services");
+  });
+
+  it("userPrompt asks for Japanese only after a Japanese question", () => {
+    for (const q of ["富士山", "屋久島のおすすめ", "ラーメンは?"]) expect(userPrompt("ctx", q, false)).toContain("whole answer in Japanese");
+    for (const q of ["Eiffel Tower", "¿Qué ver en París?", "京都有什么好吃的?", null])
+      expect(userPrompt("ctx", q, false)).not.toContain("Japanese");
   });
 
   it("userPrompt asks about the photo when there is no question", () => {

@@ -13,11 +13,31 @@ Write a helpful, well-developed answer, not a one-liner:
 3. End with a short practical tip (best time, booking, getting around) if the passages mention one.
 Use every relevant passage; never invent names, prices or facts that are not in them.
 
-If the user attached a photo, first say in one sentence what it shows and which of the listed destinations
-it most likely is (do not claim a place that is not in the context), then answer the question for that place.
 If the context only partly answers the question, give what it does say and state what is missing.
 If it does not answer at all, say so briefly and suggest what to ask instead.
 Answer in the user's language.`;
+
+/** Added only when a photo is attached: with it always present, the model described photos nobody sent. */
+export const PHOTO_PROMPT = `The user attached a photo. First say in one sentence what it shows and which of the listed destinations
+it most likely is (do not claim a place that is not in the context), then answer the question for that place.`;
+
+export function systemPrompt(hasImage: boolean, hasTools: boolean): string {
+  return [SYSTEM_PROMPT, hasImage && PHOTO_PROMPT, hasTools && TOOLS_PROMPT].filter(Boolean).join("\n\n");
+}
+
+/** Characters that mark a kana-less question as Chinese rather than Japanese ("京都有什么好吃的?"). */
+const CHINESE_WORDS = /[的吗嗎么麼什哪怎这這们們个呢您你]/;
+
+/**
+ * Placed right after a Japanese question: with long English passages in the message, the model otherwise
+ * answers a bare place name ("富士山") in English. Empty for other languages, which it gets right on its own;
+ * a general "answer in the question's language" here made it answer English questions in Spanish or German.
+ */
+export function languageReminder(question: string): string {
+  const kana = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(question);
+  const kanjiOnly = /\p{Script=Han}/u.test(question) && !CHINESE_WORDS.test(question);
+  return kana || kanjiOnly ? "(Write the whole answer in Japanese, even though the passages are in English.)" : "";
+}
 
 const MAX_PASSAGE_CHARS = 1800;
 
@@ -129,10 +149,12 @@ export function userPrompt(context: string, question: string | null, hasImage: b
     "What place is in this photo? Describe it and tell me about the matching destination.";
   const img = hasImage ? "\n(The user attached the photo shown with this message.)" : "";
   const tools = hasTools ? `\n\n${TOOLS_REMINDER}` : "";
-  return `Context passages:\n\n${context || "(no passages found)"}\n\nQuestion: ${q}${img}${tools}`;
+  const reminder = question ? languageReminder(question) : "";
+  const lang = reminder ? `\n${reminder}` : "";
+  return `Context passages:\n\n${context || "(no passages found)"}\n\nQuestion: ${q}${img}${lang}${tools}`;
 }
 
-/** Appended to SYSTEM_PROMPT only when MCP tools (mcp.json) are offered to the model. */
+/** Added to the system prompt only when MCP tools (mcp.json) are offered to the model. */
 export const TOOLS_PROMPT = `You also have tools from external services (their names start with the service, e.g. "weather__...").
 Call a tool only when the question needs live or external data the passages cannot give (weather, flights,
 routes, prices today, ...). Travel-guide facts still come from the passages with [n] citations; for facts

@@ -12,6 +12,8 @@ export async function searchArticles(opts: {
   text: string | null;
   /** Wikivoyage title of the place the question is about: its articles are ranked first. */
   place?: string | null;
+  /** Short phrase of what the photos should show, for the text → image search (default: text). */
+  imageText?: string | null;
   image: Blob | null;
   imageName?: string;
   topK?: number;
@@ -21,6 +23,7 @@ export async function searchArticles(opts: {
   const form = new FormData();
   if (opts.text) form.set("text", opts.text);
   if (opts.place) form.set("place", opts.place);
+  if (opts.imageText) form.set("image_text", opts.imageText);
   if (opts.image) form.set("image", opts.image, opts.imageName ?? "query.jpg");
   form.set("top_k", String(opts.topK ?? 5));
   form.set("mode", opts.mode ?? "both");

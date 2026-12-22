@@ -18,6 +18,8 @@ gallery shows the API's `images` (best image matches from any article), not only
 `gpt-4o-mini` first rewrites every question into a standalone English query (resolving follow-ups and
 translating other languages) and names the place it is about. The API ranks that place's articles first
 (`ARTICLES_W_PLACE`=2.0), including the places inside it, and limits the photo gallery to it.
+The same step gives a short phrase of what a matching photo shows ("mount fuji"), sent as `image_text` and
+used only for the text → image search.
 The photo is also sent to `gpt-4o-mini` with the context.
 
 ## Run (two terminals, from the repo root)

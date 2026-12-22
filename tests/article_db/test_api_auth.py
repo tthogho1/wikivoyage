@@ -34,3 +34,21 @@ def test_right_token_passes(client, monkeypatch):
 def test_health_needs_no_token(client, monkeypatch):
     monkeypatch.setenv("RETRIEVAL_API_TOKEN", "s3cret")
     assert client.get("/health").status_code == 503  # not ready, but not 401
+
+
+def test_image_text_reaches_the_searcher(client, monkeypatch):
+    from article_db.search import SearchResult
+
+    monkeypatch.delenv("RETRIEVAL_API_TOKEN", raising=False)
+    calls = []
+
+    class Searcher:
+        def search(self, text, image, **kw):
+            calls.append((text, kw["image_text"]))
+            return SearchResult(mode="text", encoders=[], articles=[])
+
+    monkeypatch.setitem(api._state, "searcher", Searcher())
+    assert client.post("/search", data={"text": "Mount Fuji travel guide", "image_text": "mount fuji"}).status_code == 200
+    assert client.post("/search", data={"text": "x"}).status_code == 200
+    assert calls == [("Mount Fuji travel guide", "mount fuji"), ("x", None)]
+    assert client.post("/search", data={"text": "x", "image_text": "a" * 2001}).status_code == 422

@@ -76,24 +76,27 @@ export async function POST(req: Request) {
         // 1. Before embedding, the LLM turns the question into a standalone English query and names the
         //    place it is about: with chat history it decides itself whether the question follows up on it,
         //    and non-English questions are translated. The place makes the search rank that place's articles
-        //    first. Chat memory for the answer is separate and always kept.
+        //    first. It also gives a short phrase of what to look for in the photos ("mount fuji"), used only by
+        //    the text → image search. Chat memory for the answer is separate and always kept.
         let searchQuery = question;
+        let imageQuery = question;
         let place: string | null = null;
         if (question) {
           const r = await openai.chat.completions.create({
             model: MODEL,
             messages: condenseMessages(history, question),
             temperature: 0,
-            max_completion_tokens: 100,
+            max_completion_tokens: 150,
             response_format: { type: "json_object" },
           });
-          ({ query: searchQuery, place } = parseRewrite(r.choices[0]?.message?.content, question));
+          ({ query: searchQuery, imageQuery, place } = parseRewrite(r.choices[0]?.message?.content, question));
         }
 
         // 2. Retrieval: Qwen3 / SigLIP2 run in the Python API.
-        const search = await searchArticles({ text: searchQuery, place, image, imageName: image?.name, mode, signal: req.signal });
+        const search = await searchArticles({ text: searchQuery, imageText: imageQuery, place, image, imageName: image?.name, mode, signal: req.signal });
         const { context, citations } = buildContext(search);
-        send({ type: "sources", searchQuery, search, citations });
+        // Show the query that was really used: images only without a photo searches with the short phrase.
+        send({ type: "sources", searchQuery: mode === "image" && !image ? imageQuery : searchQuery, search, citations });
 
         // Images only: the gallery is the answer. The search brings back no article text to answer from,
         // so skip the LLM answer (and its MCP tools).

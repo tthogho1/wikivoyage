@@ -47,6 +47,9 @@ being silent while the retrieval API wakes up), `{"type":"sources", searchQuery,
 then `{"type":"done"}`, or `{"type":"error", message}` on failure. When the model calls an MCP tool,
 `{"type":"tool", name: "server/tool", status: "start"|"done"|"error"}` events appear between the deltas.
 
+`POST /api/warmup` answers 202 at once and then runs one small search. The page calls it when it opens, so the
+retrieval API (asleep after 30 s idle, ~45 s to wake) starts waking while the visitor types.
+
 ## MCP servers (pluggable tools)
 
 The chat can use tools from any MCP server listed in `webapp/mcp.json`. That file uses the same format

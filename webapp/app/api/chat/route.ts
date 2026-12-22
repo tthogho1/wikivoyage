@@ -3,6 +3,7 @@ import type { ChatCompletionContentPart, ChatCompletionMessageParam } from "open
 import { z } from "zod";
 
 import { env } from "@/lib/env";
+import { startHeartbeat } from "@/lib/heartbeat";
 import { mcpRegistry, type Toolset } from "@/lib/mcp/registry";
 import { encodeEvent } from "@/lib/ndjson";
 import { RECENT_TURNS, buildContext, condenseMessages, parseRewrite, systemPrompt, userPrompt } from "@/lib/prompt";
@@ -33,7 +34,7 @@ function badRequest(message: string, status = 400) {
 
 /**
  * POST multipart: question?, image? (file), history? (JSON [{role, content}]).
- * Streams NDJSON: {type:"sources"} → {type:"delta"}* → {type:"done"} (or {type:"error"}).
+ * Streams NDJSON: {type:"searching"}+ → {type:"sources"} → {type:"delta"}* → {type:"done"} (or {type:"error"}).
  */
 export async function POST(req: Request) {
   if (!env.openaiKey) return badRequest("OPENAI_API_KEY is not set", 500);
@@ -72,6 +73,8 @@ export async function POST(req: Request) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (ev: ChatEvent) => controller.enqueue(encodeEvent(ev));
+      // Keep bytes flowing during the rewrite and the search (slow when the retrieval API wakes from sleep).
+      const stopHeartbeat = startHeartbeat((seconds) => send({ type: "searching", seconds }));
       try {
         // 1. Before embedding, the LLM turns the question into a standalone English query and names the
         //    place it is about: with chat history it decides itself whether the question follows up on it,
@@ -94,6 +97,7 @@ export async function POST(req: Request) {
 
         // 2. Retrieval: Qwen3 / SigLIP2 run in the Python API.
         const search = await searchArticles({ text: searchQuery, imageText: imageQuery, place, image, imageName: image?.name, mode, signal: req.signal });
+        stopHeartbeat();
         const { context, citations } = buildContext(search);
         // Show the query that was really used: images only without a photo searches with the short phrase.
         send({ type: "sources", searchQuery: mode === "image" && !image ? imageQuery : searchQuery, search, citations });
@@ -188,6 +192,7 @@ export async function POST(req: Request) {
           send({ type: "error", message });
         }
       } finally {
+        stopHeartbeat();
         controller.close();
       }
     },

@@ -42,7 +42,8 @@ Settings come from the repo-root `.env`. `webapp/.env.local` overrides it (see `
 
 `POST /api/chat` takes multipart data: `question?`, `image?` (jpeg/png/webp/gif, at most 4 MB; the page shrinks larger photos to 1600 px JPEG first),
 and `history?` (JSON `[{role, content}]`). It streams NDJSON:
-`{"type":"sources", searchQuery, search, citations}`, then `{"type":"delta", text}` events,
+`{"type":"searching", seconds}` at once and every 4 s until the search finishes (it keeps the response from
+being silent while the retrieval API wakes up), `{"type":"sources", searchQuery, search, citations}`, then `{"type":"delta", text}` events,
 then `{"type":"done"}`, or `{"type":"error", message}` on failure. When the model calls an MCP tool,
 `{"type":"tool", name: "server/tool", status: "start"|"done"|"error"}` events appear between the deltas.
 

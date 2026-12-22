@@ -115,3 +115,6 @@ Measured 2026-12-20 (single requests on the Sprite, seconds):
 
 The first request that runs SigLIP2 after a wake stays slow (11–15 s: the suspended memory is restored
 lazily as it is touched); every request after it is steady.
+
+Measured 2026-12-22 through the web app (`both`, after 6-7 min asleep): the search took 44-46 s, for one
+question or four at once; 3.5 s when awake. The web app therefore calls `POST /api/warmup` when its page opens.

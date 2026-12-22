@@ -38,6 +38,9 @@ const MODE_OPTIONS: { value: "both" | "text" | "image"; icon: string; label: str
   { value: "image", icon: "🖼️", label: "Images only" },
 ];
 
+/** One warm-up per page load (React runs effects twice in development). */
+let warmedUp = false;
+
 export default function Page() {
   const nextIdRef = useRef(1);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -52,6 +55,13 @@ export default function Page() {
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Wake the search server while the visitor types; a failure only means the first question is slow.
+  useEffect(() => {
+    if (warmedUp) return;
+    warmedUp = true;
+    fetch("/api/warmup", { method: "POST" }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });

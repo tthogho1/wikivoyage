@@ -71,6 +71,8 @@ export interface ChatTurn {
 
 /** NDJSON events streamed by POST /api/chat, one JSON object per line. */
 export type ChatEvent =
+  /** Sent at once and every few seconds until "sources", so the response is never silent for long. */
+  | { type: "searching"; seconds: number }
   | { type: "sources"; searchQuery: string | null; search: SearchResult; citations: Citation[] }
   | { type: "delta"; text: string }
   /** An MCP tool (mcp.json) the model called while answering; name is "server/tool". */

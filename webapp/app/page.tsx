@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Answer } from "@/components/Answer";
 import { Sources, galleryOf } from "@/components/Sources";
+import { searchingLabel } from "@/lib/heartbeat";
 import { readNdjson } from "@/lib/ndjson";
 import { shrinkImage } from "@/lib/shrinkImage";
 import { RECENT_TURNS } from "@/lib/prompt";
@@ -21,6 +22,8 @@ interface Message {
   tools?: Record<string, "start" | "done" | "error">;
   error?: string;
   pending?: boolean;
+  /** Seconds the search has been running, from the server's "searching" events. */
+  searchingSeconds?: number;
 }
 
 const EXAMPLES = [
@@ -121,7 +124,8 @@ export default function Page() {
         throw new Error((body as { error?: string }).error ?? `HTTP ${resp.status}`);
       }
       for await (const ev of readNdjson<ChatEvent>(resp.body)) {
-        if (ev.type === "sources") update(botMsg.id, { search: ev.search, citations: ev.citations, searchQuery: ev.searchQuery });
+        if (ev.type === "searching") update(botMsg.id, { searchingSeconds: ev.seconds });
+        else if (ev.type === "sources") update(botMsg.id, { search: ev.search, citations: ev.citations, searchQuery: ev.searchQuery });
         else if (ev.type === "delta") update(botMsg.id, (m) => ({ text: m.text + ev.text }));
         else if (ev.type === "tool") update(botMsg.id, (m) => ({ tools: { ...m.tools, [ev.name]: ev.status } }));
         else if (ev.type === "error") update(botMsg.id, { error: ev.message });
@@ -186,7 +190,7 @@ export default function Page() {
                     .join(", ")}
                 </p>
               )}
-              {m.text ? <Answer text={m.text} citations={m.citations ?? []} /> : m.pending && <p className="muted">Searching…</p>}
+              {m.text ? <Answer text={m.text} citations={m.citations ?? []} /> : m.pending && <p className="muted">{m.search ? "Writing the answer…" : searchingLabel(m.searchingSeconds)}</p>}
               {m.error && <p className="error">{m.error}</p>}
               {/* Images-only replies have no text: say so when the gallery is empty too. */}
               {!m.pending && !m.text && !m.error && m.search && galleryOf(m.search).length === 0 && (

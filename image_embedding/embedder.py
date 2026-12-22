@@ -148,7 +148,10 @@ class SiglipImageEmbedder:
         return self._run(inputs, self.model.get_image_features)
 
     def embed_texts(self, texts: list[str]) -> np.ndarray:
+        """(n, dim) float32, L2-normalised. SigLIP2 was trained on lowercased text and its transformers
+        tokenizer does not lowercase, so "Mount Fuji" would match unrelated images; do it here."""
         inputs = self.processor(
-            text=texts, padding="max_length", max_length=TEXT_MAX_LENGTH, truncation=True, return_tensors="pt"
+            text=[t.lower() for t in texts], padding="max_length", max_length=TEXT_MAX_LENGTH,
+            truncation=True, return_tensors="pt",
         )
         return self._run(inputs, self.model.get_text_features)
